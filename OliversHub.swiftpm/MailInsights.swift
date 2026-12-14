@@ -25,6 +25,10 @@ struct Shipment: Codable, Identifiable, Equatable {
     var ready: Bool?
     var delivered: Bool?
     var link: String?
+    /// Status kommer direkte fra Bring sitt sporings-API.
+    var bring: Bool?
+    /// Lagt til for hånd av Oliver.
+    var manual: Bool?
     var id: String { carrier + number }
 
     var trackingURL: URL? {
@@ -55,7 +59,11 @@ final class PackageStore: ObservableObject {
 
     func autoRefresh() async {
         guard !busy, GoogleAuth.shared.signedIn, Keychain.get(ClaudeClient.keyName) != nil else { return }
-        if let t = updatedAt, Date.now.timeIntervalSince(t) < 3 * 3600 { return }
+        if let t = updatedAt, Date.now.timeIntervalSince(t) < 3 * 3600 {
+            let b = UserDefaults.standard.object(forKey: "packages-bring-at") as? Date ?? .distantPast
+            if Date.now.timeIntervalSince(b) > 20 * 60 { await refreshBring() }
+            return
+        }
         await refresh()
     }
 
@@ -81,17 +89,20 @@ final class PackageStore: ObservableObject {
                                                      confirm: { _ in false }, status: { _ in })
             guard let list = JSONExtract.array(reply, as: Shipment.self) else { error = "Klarte ikke å lese svaret. Prøv igjen."; return }
             let before = Set(items.filter { $0.ready == true }.map(\.id))
-            items = list.sorted { ($0.ready == true ? 0 : $0.delivered == true ? 2 : 1, $1.updated ?? "") < ($1.ready == true ? 0 : $1.delivered == true ? 2 : 1, $0.updated ?? "") }
+            let found = Set(list.map { $0.number.uppercased() })
+            let manual = manualItems.filter { !found.contains($0.number.uppercased()) }
+            items = (list + manual).sorted { ($0.ready == true ? 0 : $0.delivered == true ? 2 : 1, $1.updated ?? "") < ($1.ready == true ? 0 : $1.delivered == true ? 2 : 1, $0.updated ?? "") }
             updatedAt = .now
             UserDefaults.standard.set(try? JSONEncoder().encode(items), forKey: "packages-v1")
             UserDefaults.standard.set(updatedAt, forKey: "packages-at")
             for s in items where s.ready == true && !before.contains(s.id) { await notifyReady(s) }
+            await refreshBring()
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    private func notifyReady(_ s: Shipment) async {
+    func notifyReady(_ s: Shipment) async {
         let c = UNMutableNotificationContent()
         c.title = "📦 Pakke kan hentes"
         c.body = [s.sender, s.pickup.map { "på \($0)" }, s.code.flatMap { $0.isEmpty ? nil : "kode \($0)" }]
@@ -104,16 +115,43 @@ final class PackageStore: ObservableObject {
 struct PackagesCard: View {
     @ObservedObject private var store = PackageStore.shared
     @Environment(\.openURL) private var openURL
+    @State private var number = ""
+    @State private var adding = false
 
     var body: some View {
         GlassCard(title: "Pakker", symbol: "shippingbox.fill", tint: .brown) {
+            if adding {
+                HStack(spacing: 8) {
+                    TextField("Sporingsnummer fra Posten/Bring", text: $number)
+                        .textFieldStyle(.plain).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .glassEffect(.regular, in: .capsule)
+                        .onSubmit(addNumber)
+                    Button(action: addNumber) {
+                        Image(systemName: "plus").font(.headline).foregroundStyle(.white)
+                            .frame(width: 38, height: 38).background(.brown, in: .circle)
+                    }.disabled(number.count < 8)
+                }
+                if !BringAPI.configured {
+                    Text("Legg inn Mybring-bruker og API-nøkkel i ⚙︎ for å hente status fra Bring.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if store.items.isEmpty && !store.busy {
                 Text(store.updatedAt == nil ? "Trykk «Oppdater» for å finne pakker i e-posten din." : "Ingen pakker på vei.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(store.items) { s in
                 Button { if let u = s.trackingURL { openURL(u) } } label: { row(s) }.buttonStyle(.plain)
+                    .contextMenu {
+                        Button { UIPasteboard.general.string = s.number } label: { Label("Kopier sporingsnummer", systemImage: "doc.on.doc") }
+                        Button(role: .destructive) { withAnimation { store.removeShipment(s.id) } } label: { Label("Fjern", systemImage: "trash") }
+                    }
             }
+            Button { withAnimation(.snappy) { adding.toggle() } } label: {
+                Label(adding ? "Lukk" : "Legg til sporingsnummer", systemImage: adding ? "xmark" : "plus")
+            }
+            .font(.caption.weight(.semibold)).foregroundStyle(.brown)
             footer(busy: store.busy, busyText: "Ser etter pakker i e-posten …", updated: store.updatedAt, error: store.error, tint: .brown) {
                 Task { await store.refresh() }
             }
@@ -132,7 +170,10 @@ struct PackagesCard: View {
                 if s.ready == true, let p = s.pickup, !p.isEmpty {
                     Text(p + ((s.code ?? "").isEmpty ? "" : " · kode \(s.code!)")).font(.caption.weight(.semibold))
                 }
-                Text("\(s.carrier) · \(s.number)").font(.caption2).foregroundStyle(.tertiary)
+                HStack(spacing: 4) {
+                    Text("\(s.carrier) · \(s.number)")
+                    if s.bring == true { Image(systemName: "dot.radiowaves.left.and.right").help("Direkte fra Bring") }
+                }.font(.caption2).foregroundStyle(.tertiary)
             }
             Spacer()
             Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
@@ -418,5 +459,13 @@ struct SubscriptionEditor: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+extension PackagesCard {
+    func addNumber() {
+        let n = number
+        number = ""
+        Task { await PackageStore.shared.addManual(n) }
     }
 }

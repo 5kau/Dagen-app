@@ -6,6 +6,8 @@ struct SettingsView: View {
     @State private var key = Keychain.get(ClaudeClient.keyName) ?? ""
     @AppStorage("faceid-lock") private var faceID = true
     @State private var footballKey = Keychain.get(Football.keyName) ?? ""
+    @State private var bringUid = Keychain.get(BringAPI.uidName) ?? ""
+    @State private var bringKey = Keychain.get(BringAPI.keyName) ?? ""
     @AppStorage("football-key-version") private var footballKeyVersion = 0
     @ObservedObject private var google = GoogleAuth.shared
     @Environment(\.webAuthenticationSession) private var webAuth
@@ -29,6 +31,13 @@ struct SettingsView: View {
                     SecureField("Nøkkel fra football-data.org", text: $footballKey)
                 } header: { Text("Fotball-nøkkel") } footer: {
                     Text("Gratis på football-data.org. Lagres bare i Keychain på telefonen.")
+                }
+                Section {
+                    TextField("Mybring-brukernavn (e-post)", text: $bringUid)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
+                    SecureField("API-nøkkel", text: $bringKey)
+                } header: { Text("Posten/Bring-sporing") } footer: {
+                    Text("Gratis: lag Mybring-konto på mybring.com, så Innstillinger → API. Lagres bare i Keychain på telefonen.")
                 }
                 MemorySection()
                 Section("Sikkerhet") {
@@ -92,6 +101,8 @@ struct SettingsView: View {
                                                      for: ClaudeClient.keyName)
                         Keychain.set(footballKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Football.keyName)
                         footballKeyVersion += 1
+                        Keychain.set(bringUid.trimmingCharacters(in: .whitespacesAndNewlines), for: BringAPI.uidName)
+                        Keychain.set(bringKey.trimmingCharacters(in: .whitespacesAndNewlines), for: BringAPI.keyName)
                         dismiss() }
                 }
             }

@@ -55,6 +55,7 @@ enum Background {
             await DailyBrief.scheduleNotifications(events: events)
         }
         await checkPickups()
+        await PackageStore.shared.refreshBring()
         UserDefaults.standard.set(Date.now, forKey: "bg-last-run")
     }
 
