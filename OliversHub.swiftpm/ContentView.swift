@@ -45,6 +45,7 @@ struct ContentView: View {
             }
             Tab("Post", systemImage: "envelope.fill") {
                 page(title: "Post") {
+                    TriageCard()
                     MailCard(mail: store.mail)
                     if let err = store.googleError {
                         Text(err).font(.caption).foregroundStyle(Hub.red)

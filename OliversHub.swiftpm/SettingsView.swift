@@ -30,6 +30,7 @@ struct SettingsView: View {
                 } header: { Text("Fotball-nøkkel") } footer: {
                     Text("Gratis på football-data.org. Lagres bare i Keychain på telefonen.")
                 }
+                MemorySection()
                 Section("Sikkerhet") {
                     Toggle("Lås med Face ID", isOn: $faceID)
                 }

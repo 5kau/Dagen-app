@@ -152,7 +152,7 @@ struct AssistantCard: View {
         let tools = AssistantTools.all.filter { t in
             if t.name == "dropbox_sok" { return DropboxAuth.shared.signedIn }
             if t.name == "spotify_lytting" { return SpotifyAuth.shared.signedIn }
-            if t.name.contains("paaminnelse") || ["vaer", "reisetid", "bursdager"].contains(t.name) { return true }
+            if t.name.contains("paaminnelse") || ["vaer", "reisetid", "bursdager", "husk", "glem"].contains(t.name) { return true }
             return GoogleAuth.shared.signedIn
         }
         Task {

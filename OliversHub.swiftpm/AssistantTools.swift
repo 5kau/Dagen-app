@@ -109,6 +109,16 @@ enum AssistantTools {
                   schema: obj(["dager": ["type": "integer"]], [])) { i in
                 await BirthdayStore.text(days: (i["dager"] as? Int) ?? 60)
             },
+            .init(name: "husk",
+                  description: "Lagrer et varig faktum om Oliver (person, adresse, vane, preferanse) i hukommelsen. Kort setning.",
+                  schema: obj(["fakta": txt], ["fakta"])) {
+                AssistantMemory.add(str($0, "fakta"))
+            },
+            .init(name: "glem",
+                  description: "Sletter fra hukommelsen alt som inneholder teksten.",
+                  schema: obj(["tekst": txt], ["tekst"])) {
+                AssistantMemory.forget(str($0, "tekst"))
+            },
             .init(name: "dropbox_sok",
                   description: "Søker etter filer og mapper i Olivers Dropbox etter navn eller innhold. Gir lenker.",
                   schema: obj(["sok": txt], ["sok"])) {
@@ -127,6 +137,6 @@ enum AssistantTools {
         "les_kalender": "Ser i kalenderen …", "opprett_avtale": "Lager avtale …", "flytt_avtale": "Flytter avtale …", "endre_avtale": "Endrer avtale …", "slett_avtale": "Sletter avtale …",
         "sok_epost": "Søker i e-post …", "les_epost": "Leser e-post …", "lag_utkast": "Lagrer utkast …",
         "les_paaminnelser": "Ser på påminnelser …", "lag_paaminnelse": "Lager påminnelse …", "dropbox_sok": "Søker i Dropbox …", "spotify_lytting": "Ser på musikken din …",
-        "vaer": "Sjekker været …", "bursdager": "Ser etter bursdager …", "reisetid": "Regner ut reisetid …",
+        "vaer": "Sjekker været …", "bursdager": "Ser etter bursdager …", "husk": "Husker det …", "glem": "Glemmer …", "reisetid": "Regner ut reisetid …",
     ]
 }
