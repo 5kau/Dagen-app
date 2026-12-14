@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Holder et spørsmål fra assistenten til Oliver har svart Ja/Nei.
 @MainActor
@@ -25,6 +26,10 @@ struct AssistantCard: View {
     @State private var error: String?
     @StateObject private var confirm = ConfirmBox()
     @StateObject private var voice = VoiceNote()
+    @State private var picked: UIImage?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotos = false
+    @State private var showCamera = false
 
     var body: some View {
         GlassCard(title: "Assistent", symbol: "bubble.left.fill", tint: Hub.blue, glassTint: Hub.blue.opacity(0.16)) {
@@ -65,15 +70,40 @@ struct AssistantCard: View {
                 }
                 if let e = error ?? voice.problem { Text(e).font(.caption).foregroundStyle(Hub.red) }
 
+                if let img = picked {
+                    HStack {
+                        ZStack(alignment: .topTrailing) {
+                            Image(uiImage: img).resizable().scaledToFill()
+                                .frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 12))
+                            Button { withAnimation { picked = nil } } label: {
+                                Image(systemName: "xmark.circle.fill").font(.title3)
+                                    .symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
+                            }.offset(x: 6, y: -6)
+                        }
+                        Text("Bildet sendes med neste melding").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                }
+
                 HStack(spacing: 8) {
-                    TextField("Skriv en melding", text: $input, axis: .vertical)
+                    Menu {
+                        Button { showPhotos = true } label: { Label("Velg fra Bilder", systemImage: "photo.on.rectangle") }
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            Button { showCamera = true } label: { Label("Ta bilde", systemImage: "camera") }
+                        }
+                    } label: {
+                        Image(systemName: "plus").font(.headline).foregroundStyle(Hub.blue)
+                            .frame(width: 38, height: 38).glassEffect(.regular, in: .circle)
+                    }
+                    .disabled(busy)
+                    TextField(picked == nil ? "Skriv en melding" : "Spør om bildet", text: $input, axis: .vertical)
                         .lineLimit(1...4)
                         .textFieldStyle(.plain)
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .glassEffect(.regular, in: .capsule)
                         .focused($typing)
                         .onSubmit { send(input) }
-                    if input.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if input.trimmingCharacters(in: .whitespaces).isEmpty && picked == nil {
                         micButton
                     } else {
                         Button { send(input) } label: { circle("arrow.up", Hub.blue) }.disabled(busy)
@@ -88,6 +118,19 @@ struct AssistantCard: View {
             }
         }
         .onAppear { messages = (try? JSONDecoder().decode([ClaudeClient.Msg].self, from: stored)) ?? [] }
+        .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
+                    withAnimation { picked = img }
+                }
+                photoItem = nil
+            }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { img in withAnimation { picked = img } }.ignoresSafeArea()
+        }
     }
 
     var micButton: some View {
@@ -132,7 +175,13 @@ struct AssistantCard: View {
             if mine { Spacer(minLength: 40) }
             HStack(alignment: .top, spacing: 6) {
                 if note { Image(systemName: "mic.fill").font(.caption) }
-                Text(LocalizedStringKey(note ? String(m.content.dropFirst(13)) : m.content))
+                VStack(alignment: .leading, spacing: 6) {
+                    if let data = m.image, let img = UIImage(data: data) {
+                        Image(uiImage: img).resizable().scaledToFit()
+                            .frame(maxWidth: 180, maxHeight: 180).clipShape(.rect(cornerRadius: 12))
+                    }
+                    Text(LocalizedStringKey(note ? String(m.content.dropFirst(13)) : m.content))
+                }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .foregroundStyle(mine ? .white : .primary)
@@ -143,22 +192,27 @@ struct AssistantCard: View {
     }
 
     func send(_ raw: String) {
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let image = picked?.downscaled(maxSide: 1568).jpegData(compressionQuality: 0.8)
+        if text.isEmpty && image != nil { text = "Hva ser du på bildet?" }
         guard !text.isEmpty, !busy else { return }
         if raw == input { input = "" }
         typing = false
         error = nil; busy = true; status = nil; streaming = ""
-        messages.append(.init(role: "user", content: text))
+        let sentImage = picked
+        picked = nil
+        messages.append(.init(role: "user", content: text, image: image))
         let tools = AssistantTools.all.filter { t in
             if t.name == "dropbox_sok" { return DropboxAuth.shared.signedIn }
             if t.name == "spotify_lytting" { return SpotifyAuth.shared.signedIn }
-            if t.name.contains("paaminnelse") || ["vaer", "reisetid", "bursdager", "husk", "glem"].contains(t.name) { return true }
+            if t.name.contains("paaminnelse") || ["vaer", "reisetid", "bursdager", "husk", "glem", "les_onskeliste", "legg_paa_onskeliste"].contains(t.name) { return true }
             return GoogleAuth.shared.signedIn
         }
         Task {
             do {
                 let client = ClaudeClient(model: .opus, effort: "medium",
-                                          onText: { t in await MainActor.run { streaming = t; status = nil } })
+                                          onText: { t in await MainActor.run { streaming = t; status = nil } },
+                                          webTools: true)
                 let reply = try await client.run(
                     history: Array(messages.suffix(16)), tools: tools,
                     confirm: { q in await confirm.ask(q) },
@@ -168,10 +222,37 @@ struct AssistantCard: View {
                 self.error = error.localizedDescription
                 messages.removeLast()
                 if input.isEmpty && !text.hasPrefix("Hurtignotat: ") { input = text }
+                if picked == nil { picked = sentImage }
             }
             busy = false; status = nil; streaming = ""
             await onDone()
             stored = (try? JSONEncoder().encode(Array(messages.suffix(30)))) ?? Data()
         }
+    }
+}
+
+/// Kamera for å sende et bilde til assistenten.
+struct CameraPicker: UIViewControllerRepresentable {
+    var onPick: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let c = UIImagePickerController()
+        c.sourceType = .camera
+        c.delegate = context.coordinator
+        return c
+    }
+    func updateUIViewController(_ c: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraPicker
+        init(_ p: CameraPicker) { parent = p }
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let img = info[.originalImage] as? UIImage { parent.onPick(img) }
+            parent.dismiss()
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
     }
 }

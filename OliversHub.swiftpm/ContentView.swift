@@ -58,6 +58,7 @@ struct ContentView: View {
                 page(title: "Fritid") {
                     MusicCard()
                     SportsCard()
+                    WishListCard()
                 }
             }
             Tab("Filer", systemImage: "folder.fill") {

@@ -64,6 +64,20 @@ enum AssistantTools {
                   schema: obj(["id": txt], ["id"])) {
                 try await GoogleAPI.readMail(id: str($0, "id"))
             },
+            .init(name: "les_vedlegg",
+                  description: "Åpner vedleggene i en e-post (id fra sok_epost) så du kan se dem: PDF, bilder og tekstfiler. Høyst 3 om gangen; oppgi filnavn for å velge ett.",
+                  schema: obj(["id": txt, "filnavn": s("valgfri, del av filnavnet")], ["id"]),
+                  run: { _ in "" },
+                  runBlocks: { try await GoogleAPI.attachmentBlocks(messageId: str($0, "id"), filename: $0["filnavn"] as? String) }),
+            .init(name: "les_onskeliste",
+                  description: "Viser Olivers ønskeliste (navn, pris, butikk, lenke).",
+                  schema: obj([:], [])) { _ in await WishStore.shared.summary },
+            .init(name: "legg_paa_onskeliste",
+                  description: "Legger en produktlenke på ønskelisten. Navn, bilde og pris hentes automatisk.",
+                  schema: obj(["lenke": txt], ["lenke"]),
+                  confirm: { "Legge \(str($0, "lenke")) på ønskelisten?" }) {
+                await WishStore.shared.add(str($0, "lenke")) ?? "Lagt til på ønskelisten."
+            },
             .init(name: "lag_utkast",
                   description: "Lagrer et e-postutkast i Gmail. Sender ALDRI. Bruk bare adresser fra e-poster du har lest eller som Oliver har skrevet.",
                   schema: obj(["til": txt, "emne": txt, "tekst": txt, "traad_id": s("valgfri, for svar")], ["til", "emne", "tekst"]),
@@ -135,7 +149,7 @@ enum AssistantTools {
 
     static let statusText: [String: String] = [
         "les_kalender": "Ser i kalenderen …", "opprett_avtale": "Lager avtale …", "flytt_avtale": "Flytter avtale …", "endre_avtale": "Endrer avtale …", "slett_avtale": "Sletter avtale …",
-        "sok_epost": "Søker i e-post …", "les_epost": "Leser e-post …", "lag_utkast": "Lagrer utkast …",
+        "sok_epost": "Søker i e-post …", "les_epost": "Leser e-post …", "les_vedlegg": "Åpner vedlegg …", "les_onskeliste": "Ser på ønskelisten …", "legg_paa_onskeliste": "Legger på ønskelisten …", "lag_utkast": "Lagrer utkast …",
         "les_paaminnelser": "Ser på påminnelser …", "lag_paaminnelse": "Lager påminnelse …", "dropbox_sok": "Søker i Dropbox …", "spotify_lytting": "Ser på musikken din …",
         "vaer": "Sjekker været …", "bursdager": "Ser etter bursdager …", "husk": "Husker det …", "glem": "Glemmer …", "reisetid": "Regner ut reisetid …",
     ]

@@ -216,7 +216,7 @@ extension GoogleAPI {
         }
         walk(payload)
         if body.isEmpty { body = d["snippet"] as? String ?? "" }
-        return "Fra: \(h("From"))\nTil: \(h("To"))\nEmne: \(h("Subject"))\nDato: \(h("Date"))\nMessage-ID: \(h("Message-ID"))\nTråd: \(d["threadId"] ?? "")\n\n\(body.prefix(4000))"
+        return "Fra: \(h("From"))\nTil: \(h("To"))\nEmne: \(h("Subject"))\nDato: \(h("Date"))\nMessage-ID: \(h("Message-ID"))\nTråd: \(d["threadId"] ?? "")\n\n\(body.prefix(4000))" + attachmentList(attachments(in: payload))
     }
 
     static func createDraft(to: String, subject: String, body: String, threadId: String?,

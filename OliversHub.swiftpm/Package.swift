@@ -35,7 +35,8 @@ let package = Package(
                 .reminders(purposeString: "Assistenten kan lese og lage påminnelser for deg."),
                 .faceID(purposeString: "Låser Dagen så bare du kan se e-post og filer."),
                 .locationWhenInUse(purposeString: "Brukes til værvarsel og reisetid til avtalene dine."),
-                .contacts(purposeString: "Viser bursdagene til kontaktene dine og minner deg på dem.")
+                .contacts(purposeString: "Viser bursdagene til kontaktene dine og minner deg på dem."),
+                .camera(purposeString: "Ta et bilde og spør assistenten om det.")
             ],
             additionalInfoPlistContentFilePath: "AdditionalInfo.plist"
         )
