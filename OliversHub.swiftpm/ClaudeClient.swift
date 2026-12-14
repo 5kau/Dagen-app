@@ -234,11 +234,13 @@ struct ClaudeClient {
                 switch d["type"] as? String {
                 case "text_delta":
                     let t = d["text"] as? String ?? ""
-                    blocks[i]?["text"] = ((blocks[i]?["text"] as? String) ?? "") + t
+                    let old = (blocks[i]?["text"] as? String) ?? ""
+                    blocks[i]?["text"] = old + t
                     visible += t
                     if Date.now.timeIntervalSince(lastPush) > 0.05 { lastPush = .now; await onText(visible) }
                 case "thinking_delta":
-                    blocks[i]?["thinking"] = ((blocks[i]?["thinking"] as? String) ?? "") + (d["thinking"] as? String ?? "")
+                    let old = (blocks[i]?["thinking"] as? String) ?? ""
+                    blocks[i]?["thinking"] = old + (d["thinking"] as? String ?? "")
                 case "signature_delta":
                     blocks[i]?["signature"] = d["signature"]
                 case "citations_delta":
