@@ -214,7 +214,7 @@ struct GreetingSheet: View {
         og bare selve hilsenen.
         """
         do {
-            text = try await ClaudeClient().run(history: [.init(role: "user", content: prompt)], tools: [],
+            text = try await ClaudeClient(model: .sonnet, effort: "low").run(history: [.init(role: "user", content: prompt)], tools: [],
                                                 confirm: { _ in false }, status: { _ in })
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         } catch { self.error = error.localizedDescription }

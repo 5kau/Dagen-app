@@ -4,6 +4,21 @@ import Foundation
 struct ClaudeClient {
     struct Msg: Codable { let role: String; let content: String }
 
+    /// Modell per jobb: Opus til samtale, Sonnet til briefer, Haiku til uttrekk i bakgrunnen.
+    enum Model {
+        case opus, sonnet, haiku
+        var id: String {
+            switch self { case .opus: "claude-opus-5-5"; case .sonnet: "claude-sonnet-5-5"; case .haiku: "claude-haiku-5-5" }
+        }
+        /// Haiku har ingen automatisk reservemodell på serveren.
+        var fallbacks: Bool { self != .haiku }
+    }
+
+    var model: Model = .opus
+    var effort: String = "medium"
+    /// Gis denne, strømmes svaret: teksten så langt sendes hit mens den skrives.
+    var onText: ((String) async -> Void)? = nil
+
     struct Tool {
         let name: String
         let description: String
@@ -52,10 +67,18 @@ struct ClaudeClient {
         let toolJSON = tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.schema] }
         var finalText = ""
 
+        var shownBefore = ""   // tekst fra tidligere runder (før verktøy), så strømmen ikke hopper
         for _ in 0..<12 {
-            let json = try await call(key: key, messages: messages, tools: toolJSON)
-            let content = json["content"] as? [[String: Any]] ?? []
+            let json: [String: Any]
+            if let onText {
+                let prefix = shownBefore
+                json = try await stream(key: key, messages: messages, tools: toolJSON) { t in await onText(prefix + t) }
+            } else {
+                json = try await call(key: key, messages: messages, tools: toolJSON)
+            }
+            let content = Self.echoable(json["content"] as? [[String: Any]] ?? [])
             let text = content.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined()
+            if !text.isEmpty { shownBefore += text + "\n\n" }
             switch json["stop_reason"] as? String {
             case "refusal": throw Failure.refused
             case "tool_use":
@@ -67,7 +90,10 @@ struct ClaudeClient {
                     let name = block["name"] as? String ?? ""
                     let input = block["input"] as? [String: Any] ?? [:]
                     var out: String, isError = false
-                    if let tool = tools.first(where: { $0.name == name }) {
+                    let invalid = json["invalid_tools"] as? [String] ?? []
+                    if invalid.contains(id) {
+                        out = "INVALID_JSON: input til verktøyet kom ufullstendig fram. Kall verktøyet på nytt."; isError = true
+                    } else if let tool = tools.first(where: { $0.name == name }) {
                         if let ask = tool.confirm, !(await confirm(ask(input))) {
                             out = "Oliver sa nei. Ikke gjort."
                         } else {
@@ -88,6 +114,107 @@ struct ClaudeClient {
         return finalText.isEmpty ? "Jeg brukte for mange steg. Prøv å dele opp spørsmålet." : finalText
     }
 
+    private func body(messages: [[String: Any]], tools: [[String: Any]], stream: Bool) -> [String: Any] {
+        var b: [String: Any] = [
+            "model": model.id,
+            "max_tokens": 16000,
+            "system": Self.systemPrompt(),
+            "output_config": ["effort": effort],
+            "messages": messages,
+        ]
+        // Faller automatisk tilbake til en annen modell hvis Claude avslår.
+        if model.fallbacks { b["fallbacks"] = "default" }
+        if stream { b["stream"] = true }
+        if !tools.isEmpty {
+            b["tools"] = stream ? tools.map { var t = $0; t["eager_input_streaming"] = true; return t } : tools
+        }
+        return b
+    }
+
+    /// Etter en reservemodell-overgang midt i svaret: alt som ikke er tekst før siste «fallback»-blokk sendes ikke tilbake
+    /// (og de verktøykallene kjøres ikke).
+    static func echoable(_ content: [[String: Any]]) -> [[String: Any]] {
+        guard let last = content.lastIndex(where: { $0["type"] as? String == "fallback" }) else { return content }
+        return content.enumerated().compactMap { i, b in
+            if i >= last { return b }
+            return (b["type"] as? String) == "text" ? b : nil
+        }
+    }
+
+    /// Strømmer svaret (SSE) og bygger opp innholdsblokkene akkurat som et vanlig svar.
+    private func stream(key: String, messages: [[String: Any]], tools: [[String: Any]],
+                        onText: @escaping (String) async -> Void) async throws -> [String: Any] {
+        var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 300
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.setValue(key, forHTTPHeaderField: "x-api-key")
+        req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+        if model.fallbacks { req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body(messages: messages, tools: tools, stream: true))
+
+        let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code != 200 {
+            var raw = Data()
+            for try await b in bytes { raw.append(b); if raw.count > 20_000 { break } }
+            let json = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] ?? [:]
+            throw Failure.http(code, (json["error"] as? [String: Any])?["message"] as? String ?? "ukjent feil")
+        }
+
+        var blocks: [Int: [String: Any]] = [:]
+        var partialJSON: [Int: String] = [:]
+        var stopReason: String?
+        var invalid: [String] = []
+        var visible = ""
+        var lastPush = Date.distantPast
+
+        for try await line in bytes.lines {
+            guard line.hasPrefix("data:") else { continue }
+            let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+            guard let ev = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any],
+                  let type = ev["type"] as? String else { continue }
+            let i = ev["index"] as? Int ?? 0
+            switch type {
+            case "content_block_start":
+                blocks[i] = ev["content_block"] as? [String: Any] ?? [:]
+            case "content_block_delta":
+                guard let d = ev["delta"] as? [String: Any] else { break }
+                switch d["type"] as? String {
+                case "text_delta":
+                    let t = d["text"] as? String ?? ""
+                    blocks[i]?["text"] = ((blocks[i]?["text"] as? String) ?? "") + t
+                    visible += t
+                    if Date.now.timeIntervalSince(lastPush) > 0.05 { lastPush = .now; await onText(visible) }
+                case "thinking_delta":
+                    blocks[i]?["thinking"] = ((blocks[i]?["thinking"] as? String) ?? "") + (d["thinking"] as? String ?? "")
+                case "signature_delta":
+                    blocks[i]?["signature"] = d["signature"]
+                case "input_json_delta":
+                    partialJSON[i, default: ""] += d["partial_json"] as? String ?? ""
+                default: break
+                }
+            case "content_block_stop":
+                if let raw = partialJSON[i] {
+                    let parsed = raw.isEmpty ? [:] : (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+                    // Ufullstendig JSON: verktøyet kjøres ikke, Claude får beskjed om å prøve igjen.
+                    blocks[i]?["input"] = parsed ?? [:]
+                    if parsed == nil, let id = blocks[i]?["id"] as? String { invalid.append(id) }
+                    partialJSON[i] = nil
+                }
+            case "message_delta":
+                if let r = (ev["delta"] as? [String: Any])?["stop_reason"] as? String { stopReason = r }
+            case "error":
+                let m = (ev["error"] as? [String: Any])?["message"] as? String ?? "strømmen stoppet"
+                throw Failure.http(529, m)
+            default: break
+            }
+        }
+        await onText(visible)
+        let content = blocks.keys.sorted().compactMap { blocks[$0] }
+        return ["content": content, "stop_reason": stopReason ?? "end_turn", "invalid_tools": invalid]
+    }
+
     private func call(key: String, messages: [[String: Any]], tools: [[String: Any]]) async throws -> [String: Any] {
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
         req.httpMethod = "POST"
@@ -95,18 +222,8 @@ struct ClaudeClient {
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.setValue(key, forHTTPHeaderField: "x-api-key")
         req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        // Faller automatisk tilbake til en annen modell hvis Opus avslår.
-        req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
-        var body: [String: Any] = [
-            "model": "claude-opus-5-5",
-            "max_tokens": 16000,
-            "system": Self.systemPrompt(),
-            "output_config": ["effort": "medium"],
-            "fallbacks": "default",
-            "messages": messages,
-        ]
-        if !tools.isEmpty { body["tools"] = tools }
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        req.httpBody = try JSONSerialization.data(withJSONObject: body(messages: messages, tools: tools, stream: false))
+        if model.fallbacks { req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]

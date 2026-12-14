@@ -77,7 +77,7 @@ final class PackageStore: ObservableObject {
         Er det ingen pakker, svar [].
         """
         do {
-            let reply = try await ClaudeClient().run(history: [.init(role: "user", content: prompt)], tools: JSONExtract.mailTools(),
+            let reply = try await ClaudeClient(model: .haiku, effort: "medium").run(history: [.init(role: "user", content: prompt)], tools: JSONExtract.mailTools(),
                                                      confirm: { _ in false }, status: { _ in })
             guard let list = JSONExtract.array(reply, as: Shipment.self) else { error = "Klarte ikke å lese svaret. Prøv igjen."; return }
             let before = Set(items.filter { $0.ready == true }.map(\.id))
@@ -262,7 +262,7 @@ final class SubscriptionStore: ObservableObject {
             },
         ]
         do {
-            let reply = try await ClaudeClient().run(history: [.init(role: "user", content: prompt)], tools: tools,
+            let reply = try await ClaudeClient(model: .haiku, effort: "medium").run(history: [.init(role: "user", content: prompt)], tools: tools,
                                                      confirm: { _ in false }, status: { _ in })
             guard let list = JSONExtract.array(reply, as: Subscription.self) else { error = "Klarte ikke å lese svaret. Prøv igjen."; return }
             items = list.sorted { ($0.nextDate ?? .distantFuture) < ($1.nextDate ?? .distantFuture) }

@@ -115,7 +115,8 @@ struct MailDetailView: View {
         </epost>
         """
         do {
-            draft = try await ClaudeClient().run(history: [.init(role: "user", content: prompt)], tools: [],
+            let client = ClaudeClient(onText: { t in await MainActor.run { draft = t } })
+            draft = try await client.run(history: [.init(role: "user", content: prompt)], tools: [],
                                                  confirm: { _ in false }, status: { _ in })
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         } catch { self.error = error.localizedDescription }

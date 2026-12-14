@@ -21,6 +21,7 @@ struct AssistantCard: View {
     @State private var input = ""
     @State private var busy = false
     @State private var status: String?
+    @State private var streaming = ""
     @State private var error: String?
     @StateObject private var confirm = ConfirmBox()
     @StateObject private var voice = VoiceNote()
@@ -46,9 +47,10 @@ struct AssistantCard: View {
                     }
                 }
                 ForEach(Array(messages.suffix(8).enumerated()), id: \.offset) { _, m in bubble(m) }
+                if busy && !streaming.isEmpty { bubble(.init(role: "assistant", content: streaming)) }
 
                 if let q = confirm.question { confirmCard(q) }
-                if busy && confirm.question == nil {
+                if busy && confirm.question == nil && (streaming.isEmpty || status != nil) {
                     HStack(spacing: 8) {
                         ProgressView()
                         Text(status ?? "Tenker …").font(.caption).foregroundStyle(.secondary)
@@ -145,17 +147,19 @@ struct AssistantCard: View {
         guard !text.isEmpty, !busy else { return }
         if raw == input { input = "" }
         typing = false
-        error = nil; busy = true; status = nil
+        error = nil; busy = true; status = nil; streaming = ""
         messages.append(.init(role: "user", content: text))
         let tools = AssistantTools.all.filter { t in
             if t.name == "dropbox_sok" { return DropboxAuth.shared.signedIn }
             if t.name == "spotify_lytting" { return SpotifyAuth.shared.signedIn }
-            if t.name.contains("paaminnelse") { return true }
+            if t.name.contains("paaminnelse") || ["vaer", "reisetid", "bursdager"].contains(t.name) { return true }
             return GoogleAuth.shared.signedIn
         }
         Task {
             do {
-                let reply = try await ClaudeClient().run(
+                let client = ClaudeClient(model: .opus, effort: "medium",
+                                          onText: { t in await MainActor.run { streaming = t; status = nil } })
+                let reply = try await client.run(
                     history: Array(messages.suffix(16)), tools: tools,
                     confirm: { q in await confirm.ask(q) },
                     status: { name in await MainActor.run { status = AssistantTools.statusText[name] } })
@@ -165,7 +169,7 @@ struct AssistantCard: View {
                 messages.removeLast()
                 if input.isEmpty && !text.hasPrefix("Hurtignotat: ") { input = text }
             }
-            busy = false; status = nil
+            busy = false; status = nil; streaming = ""
             await onDone()
             stored = (try? JSONEncoder().encode(Array(messages.suffix(30)))) ?? Data()
         }

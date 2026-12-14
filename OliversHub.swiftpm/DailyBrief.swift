@@ -50,7 +50,7 @@ final class DailyBrief: ObservableObject {
         Ikke lag, flytt eller send noe.
         """
         do {
-            let reply = try await ClaudeClient().run(history: [.init(role: "user", content: prompt)], tools: tools,
+            let reply = try await ClaudeClient(model: .sonnet, effort: "medium").run(history: [.init(role: "user", content: prompt)], tools: tools,
                                                      confirm: { _ in false }, status: { _ in })
             text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
             UserDefaults.standard.set(text, forKey: "brief-text")
