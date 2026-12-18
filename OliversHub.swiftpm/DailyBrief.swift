@@ -152,6 +152,7 @@ struct BriefSheet: View {
                         }
                         Text(LocalizedStringKey(brief.text)).font(.body).textSelection(.enabled)
                     }
+                    OnThisDayShortcut()
                     if brief.busy {
                         HStack { ProgressView(); Text("Lager dagsbrief …").font(.caption).foregroundStyle(.secondary) }
                     }

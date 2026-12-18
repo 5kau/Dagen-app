@@ -116,3 +116,100 @@ struct OnThisDayCard: View {
         }
     }
 }
+
+/// Snarvei i dagsbriefen: viser antall minner og et par små bilder, åpner hele samlingen.
+struct OnThisDayShortcut: View {
+    @ObservedObject private var store = OnThisDayStore.shared
+
+    var body: some View {
+        Group {
+            if !store.years.isEmpty {
+                NavigationLink { OnThisDayView() } label: {
+                    HStack(spacing: 12) {
+                        HStack(spacing: -14) {
+                            ForEach(Array(store.years.prefix(3).compactMap(\.assets.first).enumerated()),
+                                    id: \.element.localIdentifier) { i, a in
+                                AssetThumb(asset: a, side: 40, corner: 10)
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.background, lineWidth: 2))
+                                    .zIndex(Double(3 - i))
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Minner fra denne dagen").font(.subheadline.weight(.semibold))
+                            Text(summary).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .padding(12)
+                    .contentShape(.rect)
+                    .glassEffect(.regular.tint(.orange.opacity(0.12)).interactive(), in: .rect(cornerRadius: 18))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .task { await store.load() }
+    }
+
+    var summary: String {
+        let total = store.years.reduce(0) { $0 + $1.assets.count }
+        let yrs = store.years.count
+        return "\(total) bilder og videoer fra \(yrs) år"
+    }
+}
+
+/// Alle bilder fra samme dato tidligere år, gruppert per år, som et rutenett.
+struct OnThisDayView: View {
+    @ObservedObject private var store = OnThisDayStore.shared
+    @State private var viewing: OnThisDayCard.Viewing?
+    @State private var width: CGFloat = 390
+
+    var body: some View {
+        let cols = max(3, Int(width / 130))
+        let side = max(60, (width - CGFloat(cols - 1) * 2) / CGFloat(cols))
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18, pinnedViews: [.sectionHeaders]) {
+                ForEach(store.years) { y in
+                    Section {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 2), count: cols), spacing: 2) {
+                            ForEach(Array(y.assets.enumerated()), id: \.element.localIdentifier) { i, a in
+                                Button { viewing = .init(assets: y.assets, index: i) } label: {
+                                    AssetThumb(asset: a, side: side, corner: 0)
+                                        .overlay(alignment: .bottomTrailing) {
+                                            if a.mediaType == .video {
+                                                Image(systemName: "play.fill").font(.caption2)
+                                                    .foregroundStyle(.white).padding(5).shadow(radius: 2)
+                                            }
+                                        }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    } header: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(y.yearsAgo == 1 ? "For 1 år siden" : "For \(y.yearsAgo) år siden").font(.headline)
+                            Text(String(y.year)).font(.subheadline).foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(y.assets.count)").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(.bar)
+                    }
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .navigationTitle(Date.now.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "nb_NO"))))
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if store.years.isEmpty {
+                ContentUnavailableView("Ingen minner i dag", systemImage: "photo.on.rectangle",
+                                       description: Text("Ingen bilder er tatt på denne datoen tidligere år."))
+            }
+        }
+        .task { await store.load() }
+        .fullScreenCover(item: $viewing) { v in
+            PhotoViewer(assets: v.assets, index: v.index)
+        }
+    }
+}
