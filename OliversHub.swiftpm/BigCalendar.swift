@@ -131,7 +131,7 @@ struct BigCalendarCard: View {
             }
             .padding(6)
             .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-            .background(isSel ? Hub.red.opacity(0.10) : inMonth ? Color.white.opacity(0.18) : Color.clear)
+            .background(isSel ? Hub.red.opacity(0.10) : inMonth ? Hub.tile(0.18) : Color.clear)
             .opacity(inMonth ? 1 : 0.55)
             .contentShape(.rect)
         }

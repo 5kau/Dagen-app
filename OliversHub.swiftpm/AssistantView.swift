@@ -124,6 +124,8 @@ struct AssistantCard: View {
                   synced.map(\.content) != messages.map(\.content) else { return }
             messages = synced
         }
+        .sensoryFeedback(.success, trigger: messages.filter { $0.role == "assistant" }.count)
+        .sensoryFeedback(.impact(weight: .light), trigger: confirm.question)
         .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
@@ -191,7 +193,7 @@ struct AssistantCard: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .foregroundStyle(mine ? .white : .primary)
-            .background(mine ? AnyShapeStyle(Hub.blue) : AnyShapeStyle(.white.opacity(0.6)), in: .rect(cornerRadius: 18))
+            .background(mine ? AnyShapeStyle(Hub.blue) : AnyShapeStyle(Hub.tile(0.6)), in: .rect(cornerRadius: 18))
             .textSelection(.enabled)
             if !mine { Spacer(minLength: 40) }
         }

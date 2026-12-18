@@ -251,6 +251,9 @@ struct WishListCard: View {
 
     var body: some View {
         GlassCard(title: "Ønskeliste", symbol: "gift.fill", tint: Hub.pink) {
+            Color.clear.frame(height: 0)
+                .sensoryFeedback(.success, trigger: store.items.count)
+                .sensoryFeedback(.selection, trigger: store.items.filter(\.bought).count)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     TextField("Lim inn lenke til et produkt", text: $link)
@@ -312,7 +315,7 @@ struct WishListCard: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
-                    Rectangle().fill(.white.opacity(0.7))
+                    Rectangle().fill(Hub.tile(0.7))
                     if let img = store.image(for: item) {
                         Image(uiImage: img).resizable().scaledToFit().padding(6)
                     } else if item.loading {

@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var key = Keychain.get(ClaudeClient.keyName) ?? ""
     @AppStorage("faceid-lock") private var faceID = true
+    @AppStorage("appearance") private var appearance = Appearance.system.rawValue
     @State private var footballKey = Keychain.get(Football.keyName) ?? ""
     @State private var bringUid = Keychain.get(BringAPI.uidName) ?? ""
     @State private var bringKey = Keychain.get(BringAPI.keyName) ?? ""
@@ -42,6 +43,12 @@ struct SettingsView: View {
                 MemorySection()
                 Section("Sikkerhet") {
                     Toggle("Lås med Face ID", isOn: $faceID)
+                }
+                Section("Utseende") {
+                    Picker("Modus", selection: $appearance) {
+                        ForEach(Appearance.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
                 }
                 Section("Kontoer") {
                     if !GoogleConfig.isConfigured {

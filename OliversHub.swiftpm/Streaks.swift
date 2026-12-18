@@ -117,7 +117,7 @@ struct StreaksCard: View {
                     Image(systemName: "flame.fill")
                         .foregroundStyle(streak > 0 ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange, .red], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(.tertiary))
                         .symbolEffect(.bounce, value: streak)
-                    Text("\(streak)").font(.headline.monospacedDigit())
+                    Text("\(streak)").font(.headline.monospacedDigit()).contentTransition(.numericText(value: Double(streak)))
                     Text(g.perWeek >= 7 ? "d" : "u").font(.caption).foregroundStyle(.secondary)
                 }
                 Button {
@@ -153,7 +153,7 @@ struct StreaksCard: View {
                     Text(letters[i]).font(.caption2.weight(.bold))
                         .frame(width: 28, height: 28)
                         .foregroundStyle(on ? .white : today ? .orange : .secondary)
-                        .background(Circle().fill(on ? AnyShapeStyle(Color.orange.gradient) : AnyShapeStyle(.white.opacity(0.35))))
+                        .background(Circle().fill(on ? AnyShapeStyle(Color.orange.gradient) : AnyShapeStyle(Hub.tile(0.35))))
                         .overlay(Circle().stroke(today ? Color.orange : .clear, lineWidth: 1.5))
                 }
                 .buttonStyle(.plain)

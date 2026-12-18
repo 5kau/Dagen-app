@@ -84,7 +84,7 @@ struct AssetThumb: View {
     @State private var image: UIImage?
     var body: some View {
         ZStack {
-            Rectangle().fill(.white.opacity(0.4))
+            Rectangle().fill(Hub.tile(0.4))
             if let image { Image(uiImage: image).resizable().scaledToFill() }
         }
         .frame(width: side, height: side)

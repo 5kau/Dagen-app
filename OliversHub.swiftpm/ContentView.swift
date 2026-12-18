@@ -146,6 +146,8 @@ struct HeaderView: View {
                     .font(.largeTitle.bold())
                 Text(ctx.date.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 56, weight: .thin)).monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: ctx.date)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 8)
@@ -279,7 +281,7 @@ struct InboxView: View {
             List {
                 ForEach(mails) { m in
                     MailRow(m: m)
-                        .listRowBackground(Color.white.opacity(0.35))
+                        .listRowBackground(Hub.tile(0.35))
                         .onAppear { if m.id == mails.last?.id { Task { await more() } } }
                 }
                 if loading { HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear) }
