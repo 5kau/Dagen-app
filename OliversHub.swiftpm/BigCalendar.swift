@@ -37,6 +37,10 @@ struct BigCalendarCard: View {
         .padding(18)
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
         .task(id: "\(month.timeIntervalSince1970)-\(version)") { await load() }
+        .simultaneousGesture(DragGesture(minimumDistance: 50).onEnded { v in
+            guard abs(v.translation.width) > abs(v.translation.height) else { return }
+            shift(v.translation.width < 0 ? 1 : -1)
+        })
     }
 
     var header: some View {
@@ -53,10 +57,16 @@ struct BigCalendarCard: View {
             }
             .buttonStyle(.glass)
             .keyboardShortcut("t", modifiers: .command)
-            Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                .keyboardShortcut(.leftArrow, modifiers: .command)
-            Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                .keyboardShortcut(.rightArrow, modifiers: .command)
+            Button { shift(-1) } label: {
+                Image(systemName: "chevron.left").frame(width: 30, height: 30).contentShape(.rect)
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.leftArrow, modifiers: .command)
+            Button { shift(1) } label: {
+                Image(systemName: "chevron.right").frame(width: 30, height: 30).contentShape(.rect)
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.rightArrow, modifiers: .command)
         }
         .font(.headline)
         .tint(Hub.red)

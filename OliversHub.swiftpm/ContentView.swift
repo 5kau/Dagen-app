@@ -97,7 +97,7 @@ struct ContentView: View {
     func page<H: View, C: View>(title: String? = nil, @ViewBuilder header: () -> H, @ViewBuilder content: () -> C) -> some View {
         NavigationStack {
             ZStack {
-                HubBackground().onTapGesture { hideKeyboard() }
+                HubBackground().onTapGesture { hideKeyboard() }.allowsHitTesting(!isMac)
                 ScrollView {
                     GlassEffectContainer(spacing: 16) {
                         VStack(spacing: 16) {
@@ -112,7 +112,10 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 32)
-                        .background(Color.clear.contentShape(.rect).onTapGesture { hideKeyboard() })
+                        .background {
+                            // Trykk utenfor lukker tastaturet på iPhone. På Mac stjal dette klikkene fra knappene.
+                            if !isMac { Color.clear.contentShape(.rect).onTapGesture { hideKeyboard() } }
+                        }
                     }
                 }
                 .refreshable { await store.refresh() }
