@@ -138,6 +138,7 @@ struct AlbumGridView: View {
     @State private var assets: [PHAsset] = []
     @State private var columns = 3
     @State private var filter = 0          // 0 alle, 1 bilder, 2 videoer
+    @State private var gridWidth: CGFloat = 390
     @State private var viewing: Int?
     @State private var loading = true
 
@@ -156,7 +157,7 @@ struct AlbumGridView: View {
             }
             .pickerStyle(.segmented).padding(.horizontal, 16).padding(.vertical, 8)
 
-            let side = (UIScreen.main.bounds.width - CGFloat(columns - 1) * 2) / CGFloat(columns)
+            let side = max(40, (gridWidth - CGFloat(columns - 1) * 2) / CGFloat(columns))
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 2), count: columns), spacing: 2) {
                 ForEach(Array(shown.enumerated()), id: \.element.localIdentifier) { i, a in
                     Button { viewing = i } label: { GridCell(asset: a, side: side) }
@@ -170,6 +171,7 @@ struct AlbumGridView: View {
                     .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 16)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -204,6 +206,7 @@ struct AlbumGridView: View {
 }
 
 struct GridCell: View {
+    @Environment(\.displayScale) private var displayScale
     let asset: PHAsset
     let side: CGFloat
     @State private var image: UIImage?
@@ -227,7 +230,7 @@ struct GridCell: View {
         }
         .contentShape(.rect)
         .task(id: asset.localIdentifier) {
-            let scale = UIScreen.main.scale
+            let scale = displayScale
             _ = PhotoLoader.image(asset, size: CGSize(width: side * scale, height: side * scale)) { image = $0 }
         }
     }
@@ -384,6 +387,7 @@ struct PhotoViewer: View {
 
 /// Én side i fullskjermvisningen: bilde med zoom, eller video.
 struct PhotoPage: View {
+    @Environment(\.displayScale) private var displayScale
     let asset: PHAsset
     let active: Bool
     var onTap: () -> Void
@@ -434,7 +438,7 @@ struct PhotoPage: View {
                         if let item { Task { @MainActor in player = AVPlayer(playerItem: item) } }
                     }
                 } else {
-                    let px = CGSize(width: geo.size.width * UIScreen.main.scale * 1.5, height: geo.size.height * UIScreen.main.scale * 1.5)
+                    let px = CGSize(width: geo.size.width * displayScale * 1.5, height: geo.size.height * displayScale * 1.5)
                     _ = PhotoLoader.image(asset, size: px, mode: .aspectFit, quality: .opportunistic) { img in
                         image = img
                         onImage(img)

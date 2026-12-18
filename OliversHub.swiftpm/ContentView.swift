@@ -191,9 +191,8 @@ struct CalendarCard: View {
                             Capsule().fill(Hub.red).frame(width: 3, height: 32)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(e.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(e.allDay ? "Hele dagen" : e.start.formatted(date: .omitted, time: .shortened))
+                                Text("\(e.allDay ? "Hele dagen" : e.start.formatted(date: .omitted, time: .shortened))\(e.place.map { " · \($0)" } ?? "")")
                                     .font(.caption).foregroundStyle(.secondary)
-                                + Text(e.place.map { " · \($0)" } ?? "").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                         }
