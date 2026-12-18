@@ -23,7 +23,7 @@ struct ContentView: View {
     var main: some View {
         TabView {
             Tab("I dag", systemImage: "sun.max.fill") {
-                page {
+                page(header: {
                     HeaderView()
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -34,11 +34,10 @@ struct ContentView: View {
                         .padding(.vertical, 4)
                     }
                     .scrollClipDisabled()
+                }) {
                     AssistantCard(onDone: { await store.refreshGoogle() })
                         .shadow(color: Hub.blue.opacity(0.18), radius: 18, y: 8)
                         .padding(.vertical, 6)
-                    Text("DIN DAG").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6)
                     CalendarCard(events: store.events)
                     StreaksCard()
                     OnThisDayCard()
@@ -64,23 +63,33 @@ struct ContentView: View {
             }
             Tab("Filer", systemImage: "folder.fill") {
                 page(title: "Filer") {
+                    ShelfCard()
                     PhotosCard()
                     LocalFilesCard()
                     DropboxCard(folders: store.folders)
                 }
             }
         }
+        .tabViewStyle(.sidebarAdaptable)   // sidepanel på Mac og iPad, fanelinje på iPhone
         .tabBarMinimizeBehavior(.onScrollDown)
         .task(id: "\(google.signedIn)\(dropbox.signedIn)") {
             await store.refresh()
             withAnimation(.easeOut(duration: 0.35)) { ready = true }
         }
-        .onChange(of: phase) { _, p in if p == .active { Task { await store.refresh() } } }
+        .onChange(of: phase) { _, p in
+            if p == .active { Task { await store.refresh(); await SyncEngine.shared.sync() }; SyncEngine.shared.start() }
+            if p == .background { SyncEngine.shared.stop() }
+        }
+        .task { SyncEngine.shared.start() }
         .sheet(isPresented: $showSettings) { SettingsView() }
     }
 
-    /// Én fane: bakgrunn, glasskort i en rullbar kolonne, tannhjul øverst til høyre.
     func page<C: View>(title: String? = nil, @ViewBuilder content: () -> C) -> some View {
+        page(title: title, header: { EmptyView() }, content: content)
+    }
+
+    /// Én fane: bakgrunn, glasskort i en rullbar kolonne (flere kolonner på brede skjermer som Mac), tannhjul øverst til høyre.
+    func page<H: View, C: View>(title: String? = nil, @ViewBuilder header: () -> H, @ViewBuilder content: () -> C) -> some View {
         NavigationStack {
             ZStack {
                 HubBackground().onTapGesture { hideKeyboard() }
@@ -91,8 +100,11 @@ struct ContentView: View {
                                 Text(title).font(.largeTitle.bold())
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                             }
-                            content()
+                            header()
+                            CardColumns { content() }
                         }
+                        .frame(maxWidth: 1500)
+                        .frame(maxWidth: .infinity)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 32)
                         .background(Color.clear.contentShape(.rect).onTapGesture { hideKeyboard() })
@@ -104,6 +116,7 @@ struct ContentView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .keyboardShortcut(",", modifiers: .command)
                 }
             }
             .navigationDestination(for: DropboxEntry.self) { DropboxFolderView(folder: $0) }
@@ -438,6 +451,52 @@ struct DropboxFolderView: View {
         }
         .task {
             do { items = try await DropboxAPI.list(folder.path); failed = false } catch { failed = true }
+        }
+    }
+}
+
+/// Kortene i én kolonne på iPhone, og i 2–3 kolonner (murverk) når skjermen er bred, som på Mac.
+struct CardColumns<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var width: CGFloat = 0
+    var columns: Int { width > 1250 ? 3 : width > 760 ? 2 : 1 }
+    var body: some View {
+        MasonryLayout(columns: columns, spacing: 16) { content }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .animation(.snappy, value: columns)
+    }
+}
+
+struct MasonryLayout: Layout {
+    var columns: Int
+    var spacing: CGFloat
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+        let n = max(1, columns)
+        let colW = (width - spacing * CGFloat(n - 1)) / CGFloat(n)
+        var heights = Array(repeating: CGFloat(0), count: n)
+        var frames: [CGRect] = []
+        for v in subviews {
+            let h = v.sizeThatFits(ProposedViewSize(width: colW, height: nil)).height
+            if h < 0.5 { frames.append(.zero); continue }   // tomme kort (f.eks. skjult «På denne dagen»)
+            let c = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            let y = heights[c] == 0 ? 0 : heights[c] + spacing
+            frames.append(CGRect(x: CGFloat(c) * (colW + spacing), y: y, width: colW, height: h))
+            heights[c] = y + h
+        }
+        return (frames, heights.max() ?? 0)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 390
+        return CGSize(width: w, height: arrange(w, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (frames, _) = arrange(bounds.width, subviews)
+        for (v, f) in zip(subviews, frames) {
+            v.place(at: CGPoint(x: bounds.minX + f.minX, y: bounds.minY + f.minY), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: f.width == 0 ? bounds.width : f.width, height: f.height == 0 ? nil : f.height))
         }
     }
 }

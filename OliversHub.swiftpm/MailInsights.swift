@@ -246,6 +246,12 @@ final class SubscriptionStore: ObservableObject {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(manual), forKey: "subs-manual-v1") }
     }
 
+    /// Etter synk fra den andre enheten.
+    func reloadManual() {
+        if let d = UserDefaults.standard.data(forKey: "subs-manual-v1"),
+           let m = try? JSONDecoder().decode([Subscription].self, from: d), m != manual { manual = m }
+    }
+
     /// Alt samlet: dine egne først vinner over funn med samme navn.
     var all: [Subscription] {
         let mine = Set(manual.map { $0.name.lowercased() })

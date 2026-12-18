@@ -12,6 +12,12 @@ struct Goal: Codable, Identifiable, Equatable {
 @MainActor
 final class GoalStore: ObservableObject {
     static let shared = GoalStore()
+    /// Etter synk fra den andre enheten.
+    func reload() {
+        if let d = UserDefaults.standard.data(forKey: "goals-v1"), let g = try? JSONDecoder().decode([Goal].self, from: d), g != goals {
+            goals = g
+        }
+    }
     @Published var goals: [Goal] {
         didSet { if let d = try? JSONEncoder().encode(goals) { UserDefaults.standard.set(d, forKey: "goals-v1") } }
     }

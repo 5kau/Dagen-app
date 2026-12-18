@@ -44,7 +44,7 @@ final class DropboxAuth: ObservableObject {
             .init(name: "code_challenge_method", value: "S256"),
             .init(name: "token_access_type", value: "offline"),
             // Ber bare om personlige tilganger, aldri team-tilganger (de krever jobbkonto).
-            .init(name: "scope", value: "account_info.read files.metadata.read files.content.read"),
+            .init(name: "scope", value: "account_info.read files.metadata.read files.content.read files.content.write"),
         ]
         return c.url!
     }

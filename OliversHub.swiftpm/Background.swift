@@ -11,6 +11,7 @@ enum Background {
 
     /// Må kalles mens appen starter.
     static func register() {
+        if ProcessInfo.processInfo.isiOSAppOnMac { return }   // Macen holder seg oppdatert mens appen er åpen
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshID, using: nil) { task in
             scheduleRefresh()
             let work = Task { @MainActor in
@@ -30,7 +31,10 @@ enum Background {
         }
     }
 
-    static func scheduleAll() { scheduleRefresh(); scheduleNight() }
+    static func scheduleAll() {
+        if ProcessInfo.processInfo.isiOSAppOnMac { return }
+        scheduleRefresh(); scheduleNight()
+    }
 
     static func scheduleRefresh() {
         let r = BGAppRefreshTaskRequest(identifier: refreshID)

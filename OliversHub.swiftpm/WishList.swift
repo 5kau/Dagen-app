@@ -27,11 +27,27 @@ final class WishStore: ObservableObject {
     @Published private(set) var items: [WishItem] = []
     private let key = "wishlist-v1"
 
-    init() {
+    init() { reload() }
+
+    /// Leser listen på nytt (også etter synk fra den andre enheten). Bilder som mangler her hentes på nytt.
+    func reload() {
         if let d = UserDefaults.standard.data(forKey: key),
            let list = try? JSONDecoder().decode([WishItem].self, from: d) {
             items = list.map { var i = $0; i.loading = false; return i }
         }
+        for i in items where i.imageFile == nil || image(for: i) == nil {
+            Task { await refreshImageOnly(i.id) }
+        }
+    }
+
+    private func refreshImageOnly(_ id: UUID) async {
+        guard let i = items.firstIndex(where: { $0.id == id }), let url = URL(string: items[i].url) else { return }
+        let info = await ProductInfo.fetch(url)
+        guard let j = items.firstIndex(where: { $0.id == id }),
+              let img = info.image, let data = img.downscaled(maxSide: 800).jpegData(compressionQuality: 0.85) else { return }
+        let name = "\(id.uuidString).jpg"
+        try? data.write(to: Self.folder.appending(path: name))
+        if items[j].imageFile != name { items[j].imageFile = name; save() } else { objectWillChange.send() }
     }
 
     private func save() {

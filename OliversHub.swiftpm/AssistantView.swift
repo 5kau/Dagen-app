@@ -118,6 +118,12 @@ struct AssistantCard: View {
             }
         }
         .onAppear { messages = (try? JSONDecoder().decode([ClaudeClient.Msg].self, from: stored)) ?? [] }
+        .onChange(of: stored) { _, new in
+            // Samtalen fortsetter på den andre enheten: hent den inn når vi ikke er midt i et svar.
+            guard !busy, let synced = try? JSONDecoder().decode([ClaudeClient.Msg].self, from: new),
+                  synced.map(\.content) != messages.map(\.content) else { return }
+            messages = synced
+        }
         .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }

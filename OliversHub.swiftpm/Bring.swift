@@ -113,6 +113,17 @@ extension PackageStore {
         UserDefaults.standard.set(try? JSONEncoder().encode(items.filter { $0.manual == true }), forKey: "packages-manual-v1")
     }
 
+    /// Etter synk: ta med pakkenumre som ble lagt til på den andre enheten.
+    func mergeManual() {
+        let have = Set(items.map { $0.number.uppercased() })
+        let new = manualItems.filter { !have.contains($0.number.uppercased()) }
+        let wanted = Set(manualItems.map { $0.number.uppercased() })
+        items.removeAll { $0.manual == true && !wanted.contains($0.number.uppercased()) }
+        guard !new.isEmpty else { return }
+        items.insert(contentsOf: new, at: 0)
+        Task { await refreshBring() }
+    }
+
     var manualItems: [Shipment] {
         (UserDefaults.standard.data(forKey: "packages-manual-v1")).flatMap { try? JSONDecoder().decode([Shipment].self, from: $0) } ?? []
     }
