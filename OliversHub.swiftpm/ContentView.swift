@@ -37,7 +37,8 @@ struct ContentView: View {
                     }
                     .scrollClipDisabled()
                     if isMac {
-                        BigCalendarCard(version: store.events.map { "\($0.title)\($0.start.timeIntervalSince1970)" }.joined())
+                        BigCalendarCard(version: store.events.map { "\($0.title)\($0.start.timeIntervalSince1970)" }.joined(),
+                                        onChange: { await store.refreshGoogle() })
                     }
                 }) {
                     AssistantCard(onDone: { await store.refreshGoogle() })

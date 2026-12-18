@@ -4,6 +4,9 @@ import SwiftUI
 struct BigCalendarCard: View {
     /// Endres når avtalene i appen endres (f.eks. etter at assistenten har laget en), så kalenderen henter på nytt.
     var version: String = ""
+    /// Kalles etter at en ny avtale er lagret, så resten av appen oppdateres.
+    var onChange: () async -> Void = {}
+    @State private var adding: Date? = nil
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!.start
     @State private var selected = Calendar.current.startOfDay(for: .now)
     @State private var events: [HubEvent] = []
@@ -37,6 +40,9 @@ struct BigCalendarCard: View {
         .padding(18)
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
         .task(id: "\(month.timeIntervalSince1970)-\(version)") { await load() }
+        .sheet(item: Binding(get: { adding.map(NewDay.init) }, set: { adding = $0?.day })) { d in
+            NewEventSheet(day: d.day) { await load(); await onChange() }
+        }
         .simultaneousGesture(DragGesture(minimumDistance: 50).onEnded { v in
             guard abs(v.translation.width) > abs(v.translation.height) else { return }
             shift(v.translation.width < 0 ? 1 : -1)
@@ -49,6 +55,11 @@ struct BigCalendarCard: View {
             Text(month.formatted(.dateTime.month(.wide).year().locale(nb)).capitalized)
                 .font(.title2.bold())
             Spacer()
+            Button { adding = selected } label: {
+                Label("Ny avtale", systemImage: "plus")
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut("n", modifiers: .command)
             Button("I dag") {
                 withAnimation(.snappy) {
                     month = cal.dateInterval(of: .month, for: .now)!.start
@@ -98,7 +109,9 @@ struct BigCalendarCard: View {
         let isToday = cal.isDateInToday(day)
         let isSel = cal.isDate(day, inSameDayAs: selected)
         let items = (byDay[day] ?? []).sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
-        return Button { withAnimation(.snappy) { selected = day } } label: {
+        return Button {
+            if isSel { adding = day } else { withAnimation(.snappy) { selected = day } }
+        } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Spacer()
@@ -144,7 +157,7 @@ struct BigCalendarCard: View {
             Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized)
                 .font(.headline)
             if items.isEmpty {
-                Text("Ingen avtaler. Spør assistenten hvis du vil legge inn noe.")
+                Text("Ingen avtaler. Trykk + eller klikk på dagen igjen for å legge inn noe.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(items.sorted { $0.start < $1.start }) { e in
@@ -178,3 +191,6 @@ struct BigCalendarCard: View {
         do { events = try await GoogleAPI.events(from: from, to: to); failed = false } catch { failed = true }
     }
 }
+
+/// Innpakning så valgt dag kan brukes med .sheet(item:)
+struct NewDay: Identifiable { let day: Date; var id: Double { day.timeIntervalSince1970 } }
