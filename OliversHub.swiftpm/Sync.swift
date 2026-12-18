@@ -10,7 +10,7 @@ final class SyncEngine: ObservableObject {
     static let path = "/Dagen/sync.json"
     /// UserDefaults-nøkler som deles mellom enhetene.
     static let keys = ["wishlist-v1", "goals-v1", "assistant-memory-v1", "subs-manual-v1",
-                       "packages-manual-v1", "hub-chat-v1", "shelf-v1"]
+                       "packages-manual-v1", "hub-chat-v1", "shelf-v1", "daycolors-v1"]
 
     @Published private(set) var lastSync = UserDefaults.standard.object(forKey: "sync-at") as? Date
     @Published private(set) var error: String?
@@ -81,6 +81,7 @@ final class SyncEngine: ObservableObject {
         for k in keys {
             switch k {
             case "wishlist-v1": WishStore.shared.reload()
+            case "daycolors-v1": DayColorStore.shared.reload()
             case "goals-v1": GoalStore.shared.reload()
             case "subs-manual-v1": SubscriptionStore.shared.reloadManual()
             case "packages-manual-v1": PackageStore.shared.mergeManual()

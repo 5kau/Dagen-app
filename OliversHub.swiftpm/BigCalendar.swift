@@ -7,6 +7,9 @@ struct BigCalendarCard: View {
     /// Kalles etter at en ny avtale er lagret, så resten av appen oppdateres.
     var onChange: () async -> Void = {}
     @State private var adding: Date? = nil
+    @ObservedObject private var colors = DayColorStore.shared
+    @State private var labelFor: Date?
+    @State private var labelText = ""
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!.start
     @State private var selected = Calendar.current.startOfDay(for: .now)
     @State private var events: [HubEvent] = []
@@ -47,6 +50,7 @@ struct BigCalendarCard: View {
         .padding(18)
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
         .task(id: "\(month.timeIntervalSince1970)-\(version)") { await load() }
+        .dayLabelAlert(labelFor: $labelFor, text: $labelText)
         .sheet(item: Binding(get: { adding.map(NewDay.init) }, set: { adding = $0?.day })) { d in
             NewEventSheet(day: d.day) { await load(); await onChange() }
         }
@@ -117,11 +121,16 @@ struct BigCalendarCard: View {
         let isToday = cal.isDateInToday(day)
         let isSel = cal.isDate(day, inSameDayAs: selected)
         let items = (byDay[day] ?? []).sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
+        let mark = colors.mark(for: day)
+        let tint = mark.map { DayColors.color($0.color) }
         return Button {
             if isSel { adding = day } else { withAnimation(.snappy) { selected = day } }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
+                    if let mark, !mark.label.isEmpty {
+                        Text(mark.label).font(.caption2.weight(.bold)).foregroundStyle(tint ?? .secondary).lineLimit(1)
+                    }
                     Spacer()
                     Text("\(cal.component(.day, from: day))")
                         .font(.callout.weight(isToday ? .bold : .regular))
@@ -153,19 +162,26 @@ struct BigCalendarCard: View {
             .padding(6)
             .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
             .background(isSel ? Hub.red.opacity(0.10) : inMonth ? Hub.tile(0.18) : Color.clear)
+            .background { if let tint { tint.opacity(isSel ? 0.30 : 0.20) } }
+            .overlay(alignment: .top) { if let tint { tint.frame(height: 3) } }
             .opacity(inMonth ? 1 : 0.55)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contextMenu { DayColorMenuItems(days: [day], labelFor: $labelFor) }
         .overlay(alignment: .trailing) { Rectangle().fill(.separator).frame(width: 0.5) }
     }
 
     func dayDetail(_ items: [HubEvent]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized + " · uke \(selected.isoWeek)")
-                .font(.headline)
+            HStack {
+                Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized + " · uke \(selected.isoWeek)")
+                    .font(.headline)
+                Spacer()
+                DayColorButton(day: selected)
+            }
             if items.isEmpty {
-                Text("Ingen avtaler. Trykk + eller klikk på dagen igjen for å legge inn noe.")
+                Text("Ingen avtaler. Trykk + eller klikk på dagen igjen for å legge inn noe. Høyreklikk på en dag for å gi den en farge.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(items.sorted { $0.start < $1.start }) { e in

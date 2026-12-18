@@ -54,6 +54,38 @@ enum AssistantTools {
                   confirm: { "Slette «\(str($0, "tittel"))» fra kalenderen? Dette kan ikke angres." }) {
                 try await GoogleAPI.deleteEvent(id: str($0, "id"))
             },
+            .init(name: "fargelegg_dager",
+                  description: "Gir dager i kalenderen en farge (og valgfri etikett, f.eks. «Ferie»). Fargene vises bare i Dagen-appen. Farger: rød, oransje, gul, grønn, mint, blå, lilla, rosa, grå. Bruk farge «ingen» for å fjerne.",
+                  schema: obj(["fra": s("yyyy-MM-dd"), "til": s("valgfri, yyyy-MM-dd (til og med)"),
+                               "farge": s("rød, oransje, gul, grønn, mint, blå, lilla, rosa, grå eller ingen"),
+                               "etikett": s("valgfri kort tekst")], ["fra", "farge"]),
+                  confirm: { i in
+                      let til = str(i, "til"), f = str(i, "farge"), e = str(i, "etikett")
+                      let periode = til.isEmpty || til == str(i, "fra") ? prettyDay(str(i, "fra")) : "\(prettyDay(str(i, "fra"))) – \(prettyDay(til))"
+                      if f.lowercased() == "ingen" { return "Fjerne fargen på \(periode)?" }
+                      return "Fargelegge \(periode) \(f.lowercased())" + (e.isEmpty ? "?" : " med etiketten «\(e)»?")
+                  }) { i in
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
+                guard let from = f.date(from: str(i, "fra")) else { return "Ugyldig dato: \(str(i, "fra"))" }
+                let to = f.date(from: str(i, "til")) ?? from
+                let days = DayColorStore.days(from: from, to: to)
+                let farge = str(i, "farge")
+                if farge.lowercased() == "ingen" {
+                    await DayColorStore.shared.set(nil, for: days)
+                    return "Fjernet fargen på \(days.count) dag(er)."
+                }
+                guard let key = DayColors.resolve(farge) else { return "Ukjent farge «\(farge)»." }
+                let label = i["etikett"] as? String
+                await DayColorStore.shared.set(key, label: label, for: days)
+                return "Fargela \(days.count) dag(er) \(DayColors.name(key).lowercased())."
+            },
+            .init(name: "les_dagfarger",
+                  description: "Viser hvilke dager som har farge/etikett i Dagen-kalenderen i en periode.",
+                  schema: obj(["fra": s("yyyy-MM-dd"), "til": s("yyyy-MM-dd")], ["fra", "til"])) { i in
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
+                guard let from = f.date(from: str(i, "fra")), let to = f.date(from: str(i, "til")) else { return "Ugyldig dato." }
+                return await DayColorStore.shared.text(from: from, to: to)
+            },
             .init(name: "sok_epost",
                   description: "Søker i Gmail med Gmail-søkesyntaks (f.eks. 'is:unread', 'from:ola', 'faktura newer_than:7d').",
                   schema: obj(["sok": txt], ["sok"])) {
@@ -141,6 +173,12 @@ enum AssistantTools {
         ]
     }
 
+    static func prettyDay(_ ymd: String) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: ymd) else { return ymd }
+        return d.formatted(.dateTime.weekday(.wide).day().month().locale(Locale(identifier: "nb_NO")))
+    }
+
     static func pretty(_ local: String) -> String {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm"
         guard let d = f.date(from: local) else { return local }
@@ -151,6 +189,6 @@ enum AssistantTools {
         "les_kalender": "Ser i kalenderen …", "opprett_avtale": "Lager avtale …", "flytt_avtale": "Flytter avtale …", "endre_avtale": "Endrer avtale …", "slett_avtale": "Sletter avtale …",
         "sok_epost": "Søker i e-post …", "les_epost": "Leser e-post …", "les_vedlegg": "Åpner vedlegg …", "les_onskeliste": "Ser på ønskelisten …", "legg_paa_onskeliste": "Legger på ønskelisten …", "lag_utkast": "Lagrer utkast …",
         "les_paaminnelser": "Ser på påminnelser …", "lag_paaminnelse": "Lager påminnelse …", "dropbox_sok": "Søker i Dropbox …", "spotify_lytting": "Ser på musikken din …",
-        "vaer": "Sjekker været …", "bursdager": "Ser etter bursdager …", "husk": "Husker det …", "glem": "Glemmer …", "reisetid": "Regner ut reisetid …",
+        "vaer": "Sjekker været …", "fargelegg_dager": "Fargelegger kalenderen …", "les_dagfarger": "Ser på fargene i kalenderen …", "bursdager": "Ser etter bursdager …", "husk": "Husker det …", "glem": "Glemmer …", "reisetid": "Regner ut reisetid …",
     ]
 }

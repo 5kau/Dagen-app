@@ -167,6 +167,7 @@ struct HeaderView: View {
 struct CalendarCard: View {
     let events: [HubEvent]
     @State private var showAll = false
+    @ObservedObject private var colors = DayColorStore.shared
 
     var days: [(Date, [HubEvent])] {
         let cal = Calendar.current
@@ -187,6 +188,12 @@ struct CalendarCard: View {
                     HStack {
                         Text(dayTitle(day).uppercased())
                             .foregroundStyle(Calendar.current.isDateInToday(day) ? Hub.red : .secondary)
+                        if let m = colors.mark(for: day) {
+                            Text(m.label.isEmpty ? DayColors.name(m.color).uppercased() : m.label.uppercased())
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .foregroundStyle(DayColors.color(m.color))
+                                .background(DayColors.color(m.color).opacity(0.18), in: .capsule)
+                        }
                         Spacer()
                         Text("UKE \(day.isoWeek)").foregroundStyle(.tertiary)
                     }

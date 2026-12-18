@@ -6,6 +6,9 @@ struct MonthCalendarView: View {
     @State private var selected = Calendar.current.startOfDay(for: .now)
     @State private var events: [HubEvent] = []
     @State private var failed = false
+    @ObservedObject private var colors = DayColorStore.shared
+    @State private var labelFor: Date?
+    @State private var labelText = ""
     private let nb = Locale(identifier: "nb_NO")
 
     private var cal: Calendar {
@@ -31,6 +34,7 @@ struct MonthCalendarView: View {
                 .padding(16)
             }
         }
+        .dayLabelAlert(labelFor: $labelFor, text: $labelText)
         .navigationTitle(month.formatted(.dateTime.year().locale(nb)))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -95,6 +99,7 @@ struct MonthCalendarView: View {
                 } else if case .day(let day?) = item {
                     let isSel = cal.isDate(day, inSameDayAs: selected)
                     let isToday = cal.isDateInToday(day)
+                    let tint = colors.mark(for: day).map { DayColors.color($0.color) }
                     Button { withAnimation(.snappy) { selected = day } } label: {
                         VStack(spacing: 3) {
                             Text("\(cal.component(.day, from: day))")
@@ -102,7 +107,8 @@ struct MonthCalendarView: View {
                                 .foregroundStyle(isSel ? .white : isToday ? Hub.red : .primary)
                                 .frame(width: 36, height: 36)
                                 .background {
-                                    if isSel { Circle().fill(isToday ? Hub.red : Color.primary) }
+                                    if isSel { Circle().fill(isToday ? Hub.red : (tint ?? Color.primary)) }
+                                    else if let tint { Circle().fill(tint.opacity(0.28)) }
                                 }
                             Circle().fill((byDay[day]?.isEmpty == false) ? Color.secondary : .clear)
                                 .frame(width: 5, height: 5)
@@ -111,6 +117,7 @@ struct MonthCalendarView: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { DayColorMenuItems(days: [day], labelFor: $labelFor) }
                 } else {
                     Color.clear.frame(height: 44)
                 }
@@ -138,8 +145,16 @@ struct MonthCalendarView: View {
     var dayList: some View {
         let items = events.filter { cal.isDate($0.start, inSameDayAs: selected) }.sorted { $0.start < $1.start }
         return VStack(alignment: .leading, spacing: 10) {
-            Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized + " · uke \(selected.isoWeek)")
-                .font(.headline)
+            HStack {
+                Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized + " · uke \(selected.isoWeek)")
+                    .font(.headline)
+                Spacer()
+                DayColorButton(day: selected)
+            }
+            if let m = colors.mark(for: selected), !m.label.isEmpty {
+                Label(m.label, systemImage: "tag.fill").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(DayColors.color(m.color))
+            }
             if failed { Text("Kunne ikke hente kalenderen.").font(.caption).foregroundStyle(Hub.red) }
             if items.isEmpty {
                 Text("Ingen avtaler").font(.subheadline).foregroundStyle(.secondary)
