@@ -7,6 +7,8 @@ struct ContentView: View {
     @ObservedObject private var google = GoogleAuth.shared
     @ObservedObject private var dropbox = DropboxAuth.shared
     @Environment(\.scenePhase) private var phase
+    /// Mac-versjonen får full månedskalender på forsiden.
+    private let isMac = ProcessInfo.processInfo.isiOSAppOnMac
 
     var body: some View {
         ZStack {
@@ -34,11 +36,14 @@ struct ContentView: View {
                         .padding(.vertical, 4)
                     }
                     .scrollClipDisabled()
+                    if isMac {
+                        BigCalendarCard(version: store.events.map { "\($0.title)\($0.start.timeIntervalSince1970)" }.joined())
+                    }
                 }) {
                     AssistantCard(onDone: { await store.refreshGoogle() })
                         .shadow(color: Hub.blue.opacity(0.18), radius: 18, y: 8)
                         .padding(.vertical, 6)
-                    CalendarCard(events: store.events)
+                    if !isMac { CalendarCard(events: store.events) }
                     StreaksCard()
                     OnThisDayCard()
                 }
