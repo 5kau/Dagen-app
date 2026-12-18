@@ -102,7 +102,7 @@ struct OnThisDayCard: View {
                                         }
                                     }
                                 }
-                                .scrollClipDisabled()
+                                .clipShape(.rect(cornerRadius: 14))
                             }
                         }
                     }

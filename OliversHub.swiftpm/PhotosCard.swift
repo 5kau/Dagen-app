@@ -121,7 +121,7 @@ struct PhotosCard: View {
                         }
                     }
                 }
-                .scrollClipDisabled()
+                .clipShape(.rect(cornerRadius: 14))
             }
         }
         .task { await model.load() }
