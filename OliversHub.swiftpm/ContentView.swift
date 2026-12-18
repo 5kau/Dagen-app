@@ -41,6 +41,7 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6)
                     CalendarCard(events: store.events)
                     StreaksCard()
+                    OnThisDayCard()
                 }
             }
             Tab("Post", systemImage: "envelope.fill") {

@@ -33,7 +33,7 @@ final class DailyBrief: ObservableObject {
             return GoogleAuth.shared.signedIn
         }
         await DayContext.shared.ensure()
-        let facts = DayContext.shared.text + "\n" + (await BirthdayStore.text(days: 7))
+        let facts = DayContext.shared.text + "\n" + (await BirthdayStore.text(days: 7)) + "\n" + (await OnThisDayStore.briefText())
         let prompt = """
         Fakta hentet av appen akkurat nå (vær fra yr/MET og reisetid fra Apple Kart):
         \(facts)

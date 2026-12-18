@@ -1,0 +1,118 @@
+import SwiftUI
+import Photos
+
+/// «På denne dagen»: bilder og videoer fra samme dato i tidligere år.
+struct MemoryYear: Identifiable {
+    let year: Int
+    let yearsAgo: Int
+    let assets: [PHAsset]
+    var id: Int { year }
+}
+
+@MainActor
+final class OnThisDayStore: ObservableObject {
+    static let shared = OnThisDayStore()
+    @Published private(set) var years: [MemoryYear] = []
+    @Published private(set) var loadedFor: String?
+
+    func load(force: Bool = false) async {
+        let today = GoalStore.key(.now)
+        if loadedFor == today && !force { return }
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard status == .authorized || status == .limited else { years = []; return }
+        let found = await Task.detached(priority: .utility) { Self.fetch(on: .now) }.value
+        years = found
+        loadedFor = today
+    }
+
+    nonisolated static func fetch(on date: Date) -> [MemoryYear] {
+        let cal = Calendar.current
+        let now = cal.dateComponents([.year, .month, .day], from: date)
+        guard let thisYear = now.year else { return [] }
+        var out: [MemoryYear] = []
+        for ago in 1...20 {
+            var c = now
+            c.year = thisYear - ago
+            // 29. februar i et år uten skuddår: hopp over.
+            guard let start = cal.date(from: c), cal.component(.day, from: start) == now.day,
+                  let end = cal.date(byAdding: .day, value: 1, to: start) else { continue }
+            let opts = PHFetchOptions()
+            opts.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@ AND (mediaType == %d OR mediaType == %d)",
+                                         start as NSDate, end as NSDate,
+                                         PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+            opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+            var list: [PHAsset] = []
+            PHAsset.fetchAssets(with: opts).enumerateObjects { a, _, stop in
+                // Skjermbilder er sjelden gode minner.
+                if a.mediaSubtypes.contains(.photoScreenshot) { return }
+                list.append(a)
+                if list.count >= 40 { stop.pointee = true }
+            }
+            if !list.isEmpty { out.append(MemoryYear(year: thisYear - ago, yearsAgo: ago, assets: list)) }
+        }
+        return out
+    }
+
+    /// Kort tekst til dagsbriefen.
+    static func briefText() async -> String {
+        let years = await Task.detached(priority: .utility) { fetch(on: .now) }.value
+        guard !years.isEmpty else { return "" }
+        let parts = years.prefix(4).map { "\($0.assets.count) fra \($0.year) (for \($0.yearsAgo) år siden)" }
+        return "På denne dagen i Bilder: " + parts.joined(separator: ", ") + ". Nevn det kort og hyggelig."
+    }
+}
+
+struct OnThisDayCard: View {
+    @ObservedObject private var store = OnThisDayStore.shared
+    @State private var viewing: Viewing?
+
+    struct Viewing: Identifiable {
+        let assets: [PHAsset]
+        let index: Int
+        var id: String { (assets.first?.localIdentifier ?? "") + "\(index)" }
+    }
+
+    var body: some View {
+        Group {
+            if !store.years.isEmpty {
+                GlassCard(title: "På denne dagen", symbol: "clock.arrow.circlepath", tint: .orange) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(store.years) { y in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(y.yearsAgo == 1 ? "For 1 år siden" : "For \(y.yearsAgo) år siden")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(String(y.year)).font(.caption).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text("\(y.assets.count)").font(.caption).foregroundStyle(.secondary)
+                                }
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    LazyHStack(spacing: 6) {
+                                        ForEach(Array(y.assets.enumerated()), id: \.element.localIdentifier) { i, a in
+                                            Button { viewing = .init(assets: y.assets, index: i) } label: {
+                                                AssetThumb(asset: a, side: i == 0 ? 132 : 96, corner: 14)
+                                                    .overlay(alignment: .bottomTrailing) {
+                                                        if a.mediaType == .video {
+                                                            Image(systemName: "play.fill").font(.caption2)
+                                                                .foregroundStyle(.white).padding(5).shadow(radius: 2)
+                                                        }
+                                                    }
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                                .scrollClipDisabled()
+                            }
+                        }
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
+        }
+        .task { await store.load() }
+        .fullScreenCover(item: $viewing) { v in
+            PhotoViewer(assets: v.assets, index: v.index)
+        }
+    }
+}
