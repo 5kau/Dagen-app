@@ -1,7 +1,7 @@
 import Foundation
 
 struct HubEvent: Identifiable { let id = UUID(); let title: String; let start: Date; let place: String?; var allDay = false }
-struct HubMail: Identifiable { let id = UUID(); let from: String; let subject: String; let unread: Bool; var gid: String = ""; var date: Date? = nil; var snippet: String = "" }
+struct HubMail: Identifiable { let id = UUID(); let from: String; let subject: String; var unread: Bool; var gid: String = ""; var date: Date? = nil; var snippet: String = "" }
 struct HubTrack: Identifiable { let id = UUID(); let name: String; let artist: String; var image: URL? = nil; var url: URL? = nil }
 struct HubFolder: Identifiable { let id = UUID(); let name: String; let modified: Date; var path: String = "" }
 

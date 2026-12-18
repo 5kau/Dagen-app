@@ -26,6 +26,13 @@ struct BigCalendarCard: View {
             Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(weeks.indices, id: \.self) { w in
                     GridRow {
+                        let wk = weeks[w][3].isoWeek   // torsdag avgjør uka
+                        Text("\(wk)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(weeks[w].contains { cal.isDateInToday($0) } ? Hub.red : .secondary)
+                            .frame(width: 30)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .padding(.top, 10)
                         ForEach(0..<7, id: \.self) { d in
                             cell(weeks[w][d], byDay)
                         }
@@ -87,6 +94,7 @@ struct BigCalendarCard: View {
         let symbols = cal.shortStandaloneWeekdaySymbols
         let ordered = Array(symbols[1...] + symbols[..<1])
         return HStack(spacing: 0) {
+            Text("Uke").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).frame(width: 30)
             ForEach(ordered.indices, id: \.self) { i in
                 Text(ordered[i].capitalized).font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity)
@@ -154,7 +162,7 @@ struct BigCalendarCard: View {
 
     func dayDetail(_ items: [HubEvent]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized)
+            Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized + " · uke \(selected.isoWeek)")
                 .font(.headline)
             if items.isEmpty {
                 Text("Ingen avtaler. Trykk + eller klikk på dagen igjen for å legge inn noe.")

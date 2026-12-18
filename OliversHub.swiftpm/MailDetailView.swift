@@ -3,6 +3,8 @@ import SwiftUI
 /// Leser en e-post i appen, med svar laget av assistenten.
 struct MailDetailView: View {
     let gid: String
+    /// Når true (fra sveip i innboksen) begynner assistenten å skrive svar med en gang.
+    var startReply = false
     @State private var mail: GoogleAPI.MailDetail?
     @State private var failed = false
     @State private var draft = ""
@@ -38,6 +40,7 @@ struct MailDetailView: View {
         }
         .task {
             do { mail = try await GoogleAPI.mailDetail(id: gid) } catch { failed = true }
+            if startReply, let m = mail, draft.isEmpty, !writing { await write(m) }
         }
     }
 

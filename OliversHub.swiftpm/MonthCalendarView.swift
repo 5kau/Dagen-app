@@ -64,7 +64,8 @@ struct MonthCalendarView: View {
     var weekdayRow: some View {
         let symbols = cal.veryShortStandaloneWeekdaySymbols
         let ordered = Array(symbols[1...] + symbols[..<1])   // mandag først
-        return HStack {
+        return HStack(spacing: 0) {
+            Text("UKE").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary).frame(width: 26)
             ForEach(ordered.indices, id: \.self) { i in
                 Text(ordered[i].uppercased()).font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity)
@@ -84,9 +85,14 @@ struct MonthCalendarView: View {
 
     var grid: some View {
         let byDay = Dictionary(grouping: events) { cal.startOfDay(for: $0.start) }
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
-            ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
-                if let day {
+        let all = cells
+        return LazyVGrid(columns: [GridItem(.fixed(26), spacing: 0)] + Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
+            ForEach(Array(rowsWithWeek(all).enumerated()), id: \.offset) { _, item in
+                if case .week(let n, let current) = item {
+                    Text("\(n)").font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(current ? Hub.red : .secondary)
+                        .frame(height: 44, alignment: .top).padding(.top, 10)
+                } else if case .day(let day?) = item {
                     let isSel = cal.isDate(day, inSameDayAs: selected)
                     let isToday = cal.isDateInToday(day)
                     Button { withAnimation(.snappy) { selected = day } } label: {
@@ -112,10 +118,27 @@ struct MonthCalendarView: View {
         }
     }
 
+    enum GridItemKind { case week(Int, Bool), day(Date?) }
+
+    /// Setter inn ukenummer først i hver rad på sju dager.
+    func rowsWithWeek(_ all: [Date?]) -> [GridItemKind] {
+        var out: [GridItemKind] = []
+        for start in stride(from: 0, to: all.count, by: 7) {
+            let row = Array(all[start..<min(start + 7, all.count)])
+            let ref = row.compactMap { $0 }.first ?? month
+            let current = row.contains { $0.map { cal.isDateInToday($0) } ?? false }
+            // ISO-uke for raden: torsdagen i uka (eller første kjente dag)
+            let thursday = cal.date(byAdding: .day, value: 3 - ((cal.component(.weekday, from: ref) + 5) % 7), to: ref) ?? ref
+            out.append(.week(thursday.isoWeek, current))
+            out += row.map { .day($0) }
+        }
+        return out
+    }
+
     var dayList: some View {
         let items = events.filter { cal.isDate($0.start, inSameDayAs: selected) }.sorted { $0.start < $1.start }
         return VStack(alignment: .leading, spacing: 10) {
-            Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized)
+            Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalized + " · uke \(selected.isoWeek)")
                 .font(.headline)
             if failed { Text("Kunne ikke hente kalenderen.").font(.caption).foregroundStyle(Hub.red) }
             if items.isEmpty {

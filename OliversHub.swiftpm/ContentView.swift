@@ -184,9 +184,13 @@ struct CalendarCard: View {
             ForEach(shown.indices, id: \.self) { i in
                 let day = shown[i].0, items = shown[i].1
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(dayTitle(day).uppercased())
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Calendar.current.isDateInToday(day) ? Hub.red : .secondary)
+                    HStack {
+                        Text(dayTitle(day).uppercased())
+                            .foregroundStyle(Calendar.current.isDateInToday(day) ? Hub.red : .secondary)
+                        Spacer()
+                        Text("UKE \(day.isoWeek)").foregroundStyle(.tertiary)
+                    }
+                    .font(.caption.weight(.bold))
                     ForEach(items) { e in
                         HStack(alignment: .top, spacing: 10) {
                             Capsule().fill(Hub.red).frame(width: 3, height: 32)
@@ -270,6 +274,9 @@ struct MailRow: View {
 
 struct InboxView: View {
     @State private var mails: [HubMail] = []
+    @State private var replyTo: HubMail?
+    @State private var archived: (HubMail, Int)?
+    @State private var actionError: String?
     @State private var next: String?
     @State private var loading = false
     @State private var failed = false
@@ -282,6 +289,26 @@ struct InboxView: View {
                 ForEach(mails) { m in
                     MailRow(m: m)
                         .listRowBackground(Hub.tile(0.35))
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button { replyTo = m } label: { Label("Svar", systemImage: "sparkles") }
+                                .tint(Hub.blue)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button { Task { await archive(m) } } label: { Label("Arkiver", systemImage: "archivebox") }
+                                .tint(.purple)
+                            Button { Task { await toggleRead(m) } } label: {
+                                Label(m.unread ? "Lest" : "Ulest", systemImage: m.unread ? "envelope.open" : "envelope.badge")
+                            }
+                            .tint(.gray)
+                        }
+                        .contextMenu {
+                            Button { replyTo = m } label: { Label("Svar med assistenten", systemImage: "sparkles") }
+                            Button { Task { await toggleRead(m) } } label: {
+                                Label(m.unread ? "Merk som lest" : "Merk som ulest", systemImage: m.unread ? "envelope.open" : "envelope.badge")
+                            }
+                            Button { Task { await archive(m) } } label: { Label("Arkiver", systemImage: "archivebox") }
+                        }
+                        .disabled(m.gid.isEmpty)
                         .onAppear { if m.id == mails.last?.id { Task { await more() } } }
                 }
                 if loading { HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear) }
@@ -291,7 +318,58 @@ struct InboxView: View {
             .refreshable { await reload() }
         }
         .navigationTitle("Innboks")
+        .navigationDestination(item: $replyTo) { m in MailDetailView(gid: m.gid, startReply: true) }
+        .safeAreaInset(edge: .bottom) {
+            if let a = archived {
+                HStack {
+                    Text("Arkiverte «\(a.0.subject)»").font(.subheadline).lineLimit(1)
+                    Spacer()
+                    Button("Angre") { Task { await undoArchive() } }.font(.subheadline.weight(.semibold))
+                }
+                .padding(14)
+                .glassEffect(.regular, in: .capsule)
+                .padding()
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let actionError {
+                Text(actionError).font(.caption).padding(12)
+                    .glassEffect(.regular, in: .capsule).padding()
+            }
+        }
+        .sensoryFeedback(.success, trigger: archived?.0.id)
         .task { if !started { started = true; await reload() } }
+    }
+
+    func toggleRead(_ m: HubMail) async {
+        guard let i = mails.firstIndex(where: { $0.id == m.id }) else { return }
+        let read = mails[i].unread
+        mails[i].unread.toggle()
+        do { try await GoogleAPI.setRead(m.gid, read); actionError = nil }
+        catch { if let j = mails.firstIndex(where: { $0.id == m.id }) { mails[j].unread = !read }; showError() }
+    }
+
+    func archive(_ m: HubMail) async {
+        guard let i = mails.firstIndex(where: { $0.id == m.id }) else { return }
+        withAnimation { _ = mails.remove(at: i); archived = (m, i) }
+        do {
+            try await GoogleAPI.archive(m.gid); actionError = nil
+            try? await Task.sleep(for: .seconds(5))
+            if archived?.0.id == m.id { withAnimation { archived = nil } }
+        } catch {
+            withAnimation { mails.insert(m, at: min(i, mails.count)); archived = nil }
+            showError()
+        }
+    }
+
+    func undoArchive() async {
+        guard let a = archived else { return }
+        let m = a.0, i = a.1
+        withAnimation { mails.insert(m, at: min(i, mails.count)); archived = nil }
+        try? await GoogleAPI.unarchive(m.gid)
+    }
+
+    func showError() {
+        actionError = "Fikk ikke endret e-posten. Logg ut og inn av Google i ⚙︎ for å gi appen den nye tilgangen."
+        Task { try? await Task.sleep(for: .seconds(6)); actionError = nil }
     }
 
     func reload() async {

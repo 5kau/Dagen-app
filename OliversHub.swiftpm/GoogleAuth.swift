@@ -7,7 +7,7 @@ enum GoogleConfig {
     static let clientID = "538739955463-cf064r0dtao7189jtrvlq8i7q3lik6o6.apps.googleusercontent.com"
     static let scopes = [
         "https://www.googleapis.com/auth/calendar.events",
-        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/gmail.modify",   // lese, merke som lest, arkivere (aldri slette eller sende)
         "https://www.googleapis.com/auth/gmail.compose",
     ]
     static var prefix: String { clientID.replacingOccurrences(of: ".apps.googleusercontent.com", with: "") }
