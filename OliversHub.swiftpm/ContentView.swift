@@ -69,7 +69,6 @@ struct ContentView: View {
             }
             Tab("Filer", systemImage: "folder.fill") {
                 page(title: "Filer") {
-                    ShelfCard()
                     PhotosCard()
                     LocalFilesCard()
                     DropboxCard(folders: store.folders)
